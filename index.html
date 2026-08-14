@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pomodoro</title>
+<style>
+  /* Light by default, dark when the browser/OS theme is dark. */
+  :root { --bg: #FFFFFF; --fg: #191919; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #191919; --fg: #FFFFFF; } }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    width: 100%;
+  }
+
+  .phases { display: flex; gap: 7px; flex-wrap: nowrap; justify-content: center; }
+
+  .phase {
+    appearance: none;
+    font: inherit;
+    font-size: clamp(11px, 3vw, 13px);
+    font-weight: 600;
+    padding: 7px 14px;
+    border: 1.5px solid var(--fg);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--fg);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .phase[aria-selected="true"] { background: var(--fg); color: var(--bg); }
+
+  .clock {
+    font-size: clamp(44px, 14vw, 68px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    margin: 4px 0;
+  }
+
+  .controls { display: flex; align-items: center; gap: 18px; }
+
+  .start {
+    appearance: none;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 11px 34px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--fg);
+    color: var(--bg);
+    cursor: pointer;
+    min-width: 132px;
+  }
+
+  .icon {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--fg);
+    padding: 4px;
+    cursor: pointer;
+    display: flex;
+  }
+
+  .icon svg { width: 24px; height: 24px; }
+
+  :focus-visible { outline: 2px solid var(--fg); outline-offset: 4px; }
+</style>
+</head>
+<body>
+  <main class="app">
+    <div class="phases" role="tablist" aria-label="Timer phase">
+      <button class="phase" role="tab" data-phase="focus" aria-selected="true">Pomodoro</button>
+      <button class="phase" role="tab" data-phase="short" aria-selected="false">Short Break</button>
+      <button class="phase" role="tab" data-phase="long" aria-selected="false">Long Break</button>
+    </div>
+
+    <div class="clock" id="clock" role="timer">25:00</div>
+
+    <div class="controls">
+      <button class="start" id="toggle">Start</button>
+      <button class="icon" id="reset" aria-label="Reset timer" title="Reset">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 11a8 8 0 1 0-2.3 6"></path>
+          <polyline points="20 4 20 11 13 11"></polyline>
+        </svg>
+      </button>
+    </div>
+  </main>
+
+<script>
+(function () {
+  var PHASES = {
+    focus: { label: "Pomodoro",    ms: 25 * 60000 },
+    short: { label: "Short Break", ms:  5 * 60000 },
+    long:  { label: "Long Break",  ms: 10 * 60000 }
+  };
+
+  var phase = "focus";
+  var remaining = PHASES.focus.ms;
+  var endAt = 0;
+  var running = false;
+  var started = false;
+  var setProgress = 0;
+  var ticker = null;
+  var audio = null;
+
+  var clockEl  = document.getElementById("clock");
+  var toggleEl = document.getElementById("toggle");
+  var resetEl  = document.getElementById("reset");
+  var phaseEls = document.querySelectorAll(".phase");
+
+  function fmt(ms) {
+    var t = Math.max(0, Math.ceil(ms / 1000));
+    var m = Math.floor(t / 60), s = t % 60;
+    return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function render() {
+    clockEl.textContent = fmt(remaining);
+    toggleEl.textContent = running ? "Pause" : (started ? "Resume" : "Start");
+    phaseEls.forEach(function (b) {
+      b.setAttribute("aria-selected", String(b.dataset.phase === phase));
+    });
+    document.title = fmt(remaining) + " · " + PHASES[phase].label;
+  }
+
+  function tick() {
+    remaining = endAt - Date.now();
+    if (remaining <= 0) { remaining = 0; finish(); return; }
+    render();
+  }
+
+  function start() {
+    endAt = Date.now() + remaining;
+    running = true;
+    started = true;
+    clearInterval(ticker);
+    ticker = setInterval(tick, 200);
+    render();
+  }
+
+  function pause() {
+    remaining = Math.max(0, endAt - Date.now());
+    running = false;
+    clearInterval(ticker);
+    render();
+  }
+
+  function goTo(next) {
+    clearInterval(ticker);
+    running = false;
+    started = false;
+    phase = next;
+    remaining = PHASES[next].ms;
+    render();
+  }
+
+  function finish() {
+    clearInterval(ticker);
+    running = false;
+    render();
+    chime(phase === "focus" ? 3 : 2);
+
+    if (phase === "focus") {
+      setProgress = Math.min(4, setProgress + 1);
+      setTimeout(function () { goTo(setProgress >= 4 ? "long" : "short"); }, 600);
+    } else {
+      if (phase === "long") setProgress = 0;
+      setTimeout(function () { goTo("focus"); }, 600);
+    }
+  }
+
+  // Web Audio, unlocked by the first click so autoplay rules don't mute it.
+  function chime(notes) {
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      var freqs = [523.25, 659.25, 783.99];
+      for (var i = 0; i < notes; i++) {
+        var t = audio.currentTime + i * 0.18;
+        var osc = audio.createOscillator();
+        var gain = audio.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freqs[i % freqs.length];
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(t);
+        osc.stop(t + 0.5);
+      }
+    } catch (e) { /* audio blocked in this frame; the timer still runs */ }
+  }
+
+  toggleEl.addEventListener("click", function () {
+    if (!audio) chime(0);
+    running ? pause() : start();
+  });
+
+  resetEl.addEventListener("click", function () { goTo(phase); });
+
+  phaseEls.forEach(function (b) {
+    b.addEventListener("click", function () { goTo(b.dataset.phase); });
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === " ") { e.preventDefault(); toggleEl.click(); }
+    if (e.key === "r" || e.key === "R") resetEl.click();
+  });
+
+  // Recompute against the wall clock on wake; background frames get throttled.
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && running) tick();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
