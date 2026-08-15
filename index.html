@@ -6,8 +6,8 @@
 <title>Pomodoro</title>
 <style>
   /* Light by default, dark when the browser/OS theme is dark. */
-  :root { --bg: #FFFFFF; --fg: #191919; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #191919; --fg: #FFFFFF; } }
+  :root { --bg: #FFFFFF; --fg: #191919; --sel: #E9E9E7; --line: #DCDCDA; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #191919; --fg: #FFFFFF; --sel: #373737; --line: #4A4A4A; } }
 
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -40,7 +40,7 @@
     font-size: clamp(11px, 3vw, 13px);
     font-weight: 600;
     padding: 7px 14px;
-    border: 1.5px solid var(--fg);
+    border: 1.5px solid var(--line);
     border-radius: 999px;
     background: transparent;
     color: var(--fg);
@@ -48,7 +48,7 @@
     white-space: nowrap;
   }
 
-  .phase[aria-selected="true"] { background: var(--fg); color: var(--bg); }
+  .phase[aria-selected="true"] { background: var(--sel); border-color: var(--sel); color: var(--fg); }
 
   .clock {
     font-size: clamp(44px, 14vw, 68px);
@@ -69,8 +69,8 @@
     padding: 11px 34px;
     border: 0;
     border-radius: 999px;
-    background: var(--fg);
-    color: var(--bg);
+    background: var(--sel);
+    color: var(--fg);
     cursor: pointer;
     min-width: 132px;
   }
